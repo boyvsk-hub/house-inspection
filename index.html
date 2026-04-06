@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบตรวจบ้าน — House Inspection</title>
+  <meta name="description" content="ระบบตรวจบ้านสำหรับโครงการ Hampton, Osaka, The Nice, Grand Verona, Hampton Grove" />
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet" />
+  <!-- React + Babel (CDN - no build step needed) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Sarabun', sans-serif; background: #F0F4F8; }
+    #root { min-height: 100vh; }
+    /* Mobile scrollbar */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 2px; }
+    /* Prevent iOS zoom on input focus */
+    input, select, textarea { font-size: 16px !important; }
+    @media (min-width: 640px) { input, select, textarea { font-size: 13px !important; } }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef, useCallback } = React;
+
+
+const PROJECTS = {
+  "HAMPTON พระราม 9": { color:"#1B3A6B", light:"#D9E4F5", plots:[...[...Array(16)].map((_,i)=>`EH${i+1}`),...[...Array(12)].map((_,i)=>`HH${i+1}`)] },
+  "Osaka รามอินทรา": { color:"#6A1B9A", light:"#EDE7F6", plots:[...[...Array(31)].map((_,i)=>`CO${i+1}`),...[...Array(28)].map((_,i)=>`DO${i+1}`),...[...Array(28)].map((_,i)=>`EO${i+1}`),...[...Array(27)].map((_,i)=>`IO${i+1}`)] },
+  "The Nice คลอง 3": { color:"#00695C", light:"#E0F2F1", plots:[...[...Array(42)].map((_,i)=>`EQ${i+1}`),...[...Array(28)].map((_,i)=>`SP${i+1}`)] },
+  "Grand Verona ร่มเกล้า": { color:"#B71C1C", light:"#FFEBEE", plots:[...[...Array(18)].map((_,i)=>`GSA${i+1}`),...[...Array(21)].map((_,i)=>`GSB${i+1}`),...[...Array(18)].map((_,i)=>`GSC${i+1}`),...[...Array(16)].map((_,i)=>`GSD${i+1}`),...[...Array(14)].map((_,i)=>`GSE${i+1}`),...[...Array(16)].map((_,i)=>`GSH${i+1}`)] },
+  "Hampton Grove": { color:"#E65100", light:"#FFF3E0", plots:[...[...Array(7)].map((_,i)=>`GA${i+1}`),...[...Array(15)].map((_,i)=>`GB${i+1}`),...[...Array(16)].map((_,i)=>`GC${i+1}`),...[...Array(15)].map((_,i)=>`GD${i+1}`),...[...Array(8)].map((_,i)=>`GE${i+1}`),...[...Array(9)].map((_,i)=>`GG${i+1}`),...[...Array(9)].map((_,i)=>`GH${i+1}`),...[...Array(10)].map((_,i)=>`GI${i+1}`)] },
+};
+
+const HOME_TYPES = ["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"];
+
+const AVAIL = {
+  "หน้าแปลง - มิเตอร์ประปา":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "รั้ว/ประตูรั้ว/ตู้จดหมาย":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ประตูรั้วเหล็ก":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ช่องใส่ขยะ":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ป้ายบ้านเลขที่/ตู้จดหมาย":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ไฟกิ่ง/ไฟเสารั้ว":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "โรงรถ - พื้น/ผิวตกแต่ง":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "โรงรถ - งานผนัง":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "โรงรถ - ระบบ/ไฟฟ้า/ประปา":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "โรงรถ - งานฝ้า":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ตู้เก็บของโรงรถ":["บ้านเดี่ยว"],
+  "ด้านหน้าบ้าน - หลังคา":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ด้านหน้าบ้าน - ผนัง/เสา/บัว":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ด้านหน้าบ้าน - ระบบ/วัสดุ/ฝ้าชายคา":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "เฉลียงหน้าบ้าน":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ด้านข้างฝั่งโรงรถ":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ชุดครัว(ข้าง) - ระบบ/สุขาภิบาล":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ด้านหลังบ้าน":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ลานซักล้าง":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ชุดครัว(หลัง) - ระบบ":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ด้านรับแขก - หลังคา/ผนัง":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "เฉลียงด้านรับแขก":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องแม่บ้าน":["บ้านเดี่ยว"],
+  "ห้องน้ำแม่บ้าน":["บ้านเดี่ยว"],
+  "ห้องซักรีด":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องเก็บของ(ภายนอก)":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องรับแขก/ห้องโถง/ห้องอาหาร":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ตู้ Main Breaker":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ห้องครัว":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ห้องเก็บของ(ภายใน)":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องนอนชั้นล่าง":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องน้ำล่าง(นอนล่าง)":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องน้ำล่าง(รวม)":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "บันไดขึ้นชั้น 2":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "โถงชั้น 2":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ระเบียงโถงชั้น 2":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องพระ":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องนอน 1":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ระเบียงห้องนอน 1":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องน้ำนอน 1":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ระเบียงห้องน้ำ(นอน1)":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องนอน 2":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ห้องน้ำนอน 2":["บ้านเดี่ยว","ทาวน์โฮม","อาคารพาณิชย์"],
+  "ระเบียงห้องนอน 2":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องนอน 3":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ห้องน้ำนอน 3":["บ้านเดี่ยว","ทาวน์โฮม"],
+  "ระเบียงห้องนอน 3":["บ้านเดี่ยว"],
+  "ห้องนอน 4":["บ้านเดี่ยว"],
+  "ห้องน้ำนอน 4":["บ้านเดี่ยว"],
+  "ระเบียงห้องนอน 4":["บ้านเดี่ยว"],
+};
+
+const SECTIONS = {
+  "หมวดงานภายนอก":{
+    "หน้าแปลง - มิเตอร์ประปา":["สภาพสมบูรณ์ไม่ชำรุด","วาล์วหมุนไม่จมดิน ไม่ขวางประตูถังขยะ"],
+    "รั้ว/ประตูรั้ว/ตู้จดหมาย":["ติดตั้งครบ","สีไม่ด่าง บวม ลอก"],
+    "ประตูรั้วเหล็ก":["บานเลื่อนเปิดได้","ทาสีจริงทั่วไม่เป็นสนิม","ประตูเล็กเปิดปิดได้"],
+    "ช่องใส่ขยะ":["ฝาบานปิด-เปิดได้","ถังขยะไม่มีน้ำขัง มีตะแกรง"],
+    "ป้ายบ้านเลขที่/ตู้จดหมาย":["ฝาปิด-เปิดได้ไม่ชำรุด","กรอบฝาตู้จดหมายแข็งแรง"],
+    "ไฟกิ่ง/ไฟเสารั้ว":["หลอดไฟติดทุกหลอด","กริ่งใช้งานได้","กระจกดวงโคมไม่ราวแตก"],
+    "โรงรถ - พื้น/ผิวตกแต่ง":["ไม่มีน้ำขังพื้นโรงรถ","ไม่มีน้ำขังพื้นบันไดหน้าบ้าน","พื้นไม่บิ่นแตกราว"],
+    "โรงรถ - งานผนัง":["ผนังไม่มีรอยราวแตก","ผนังเรียบ","สีผนังสม่ำเสมอไม่บวมลอก"],
+    "โรงรถ - ระบบ/ไฟฟ้า/ประปา":["ท่อปลวกครบติดตั้งเป็นระเบียบ","เต้ารับไฟฟ้า Load Ground ใช้งานได้","ก็อกสนามไม่ชำรุด","ดวงโคมไม่บุบไม่ราว"],
+    "โรงรถ - งานฝ้า":["ฝ้าเรียบไม่ราวไม่เห็นรอยต่อ","สีฝ้าเรียบ"],
+    "ตู้เก็บของโรงรถ":["พื้นไม่บิ่นแตกราว","ผนังไม่มีรอยราวแตก","หลอดไฟติดครบ","ประตูเปิดปิดได้","อุปกรณ์ครบกรอบไม่บุบ","ฝ้าไม่มีรอยราว"],
+    "ด้านหน้าบ้าน - หลังคา":["ผิวไม้เชิงชายเรียบ","กระเบื้องไม่ราวบิ่น","กระเบื้องไม่แตกบิ่นราว(รอบล่าง)","กระเบื้องไม่มีสีเลอะ"],
+    "ด้านหน้าบ้าน - ผนัง/เสา/บัว":["ผนัง/เสาไม่มีรอยราวแตก","ผนัง/เสาเรียบสม่ำเสมอ","สีผนัง/เสาไม่บวมลอก","บัวไม่มีรอยแตกราว"],
+    "ด้านหน้าบ้าน - ระบบ/วัสดุ/ฝ้าชายคา":["หลอดไฟติดครบ","กระเบื้อง/ทรายล้าง/หินเทียมไม่ราวบิ่น","วัสดุฝ้าชายคาไม่แตกราวบิ่น"],
+    "เฉลียงหน้าบ้าน":["ไม่มีน้ำขังพื้นเฉลียง","พื้นไม่บิ่นแตกราว","ผนัง/เสาไม่มีรอยราวแตก","ผนัง/เสาเรียบสม่ำเสมอ","สีผนัง/เสาไม่บวมลอก","บัวไม่มีรอยแตกราว","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "ด้านข้างฝั่งโรงรถ":["กระเบื้องไม่ราวบิ่น","กระเบื้องไม่แตก(รอบล่าง)","กระเบื้องไม่มีสีเลอะ","ผนัง/เสาไม่ราวแตก","ผนัง/เสาเรียบ","สีผนัง/เสาไม่บวมลอก","บัวไม่ราวแตก","หลอดไฟติดครบ","กระเบื้อง/หินเทียมไม่ราวบิ่น","ฝ้าชายคาไม่แตกราว"],
+    "ชุดครัว(ข้าง) - ระบบ/สุขาภิบาล":["อ่างล้างจานติดตั้งแข็งแรง","น้ำดีน้ำทิ้งไม่รั่วไม่ตัน","เคาท์เตอร์ไม่ชำรุด","ท่อปลวกครบเป็นระเบียบ","ปากบ่อพักฝาไม่บิ่นแตก","ฝาถังบำบัด/บ่อดักไขมันไม่บุบแตก","บ่อดักกลิ่นครบ","บ่อดักไขมันครบ","บ่อบำบัดครบ","Slope ท่อจากบ่อดักไขมันไม่ย้อนทาง","Slope ท่อจากบ่อดักกลิ่นไม่ย้อนทาง","Slope ท่อจากบ่อบำบัดไม่ย้อนทาง","ก็อกสนามไม่ชำรุด","ติดตั้งระบบปั๊มถูกต้อง","เต้ารับ Load Ground ใช้งานได้","หลอดไฟติดครบ","ใส่มุ้งกันแมลงปลายท่ออากาศ"],
+    "ด้านหลังบ้าน":["กระเบื้องไม่ราวบิ่น","กระเบื้องไม่แตก(รอบล่าง)","กระเบื้องไม่มีสีเลอะ","ผนัง/เสาไม่ราวแตก","ผนัง/เสาเรียบ","สีผนัง/เสาไม่บวมลอก","บัวไม่ราวแตก","หลอดไฟติดครบ","กระเบื้อง/หินเทียมไม่ราวบิ่น","ฝ้าชายคาไม่แตกราว"],
+    "ลานซักล้าง":["วัสดุปูผิวเรียบเสมอ","ผิวไม่บิ่นแตกราว"],
+    "ชุดครัว(หลัง) - ระบบ":["อ่างล้างจานติดตั้งแข็งแรง","น้ำดีน้ำทิ้งไหลสะดวกไม่รั่วไม่ตัน","เคาท์เตอร์ไม่ชำรุด","ท่อปลวกครบเป็นระเบียบ","ปากบ่อพักฝาไม่บิ่นแตก","ฝาถังบำบัด/บ่อดักไขมันไม่บุบแตก","บ่อดักกลิ่นครบ","บ่อดักไขมันครบ","บ่อบำบัดครบ","Slope ท่อดักไขมันไม่ย้อน","Slope ท่อดักกลิ่นไม่ย้อน","Slope ท่อบำบัดไม่ย้อน","ก็อกสนามไม่ชำรุด","ติดตั้งระบบปั๊มถูกต้อง","เต้ารับ Load Ground ใช้งานได้","หลอดไฟติดครบ","ใส่มุ้งกันแมลงปลายท่ออากาศ"],
+    "ด้านรับแขก - หลังคา/ผนัง":["ผิวไม้เชิงชายเรียบ","กระเบื้องไม่ราวบิ่น","กระเบื้องไม่แตก(รอบล่าง)","กระเบื้องไม่มีสีเลอะ","ผนัง/เสาไม่ราวแตก","ผนัง/เสาเรียบ","สีผนัง/เสาไม่บวมลอก","บัวไม่ราวแตก","หลอดไฟติดครบ","กระเบื้อง/หินเทียมไม่ราวบิ่น","ฝ้าชายคาไม่แตกราว"],
+    "เฉลียงด้านรับแขก":["วัสดุปูผิวเรียบเสมอ","พื้นไม่บิ่นแตกราว","ผนัง/เสาไม่ราวแตก","ผนัง/เสาเรียบ","สีผนัง/เสาไม่บวมลอก","บัวไม่ราวแตก","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "ห้องแม่บ้าน":["พื้นไม่บิ่นราวแตก","เก็บรอยต่อบัวเชิงผนัง","ผนังไม่ราวแตกเรียบ","บ้านประตูล็อกได้","ติดตั้งแข็งแรงอุปกรณ์ครบ","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground ทำงาน","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ดวงโคมไม่บุบแตก","ฝ้าเรียบไม่ราว"],
+    "ห้องน้ำแม่บ้าน":["ไม่มีน้ำขังพื้น","ทดสอบลูกปิงปองผ่าน","พื้นไม่บิ่นราวแตก","กระเบื้องไม่บิ่นราวแตก","หลอดไฟติดครบ","ดวงโคมไม่บุบแตก","ชักโครก/สายชำระไม่รั่วไม่ตัน","อุปกรณ์ติดตั้งครบแข็งแรง","ที่ใส่ทิชชูไม่บิ่นแตกหัก","อ่างล้างหน้าไม่รั่วไม่ตัน","อ่างก็อกอุปกรณ์ครบแข็งแรง","กระจกเงาไม่บิ่นราว","ฝักบัว/สบู่/ราวแขวนผ้าครบ","บ้านประตูล็อกได้","กรอบไม่บุบ","กระจกไม่แตกบิ่น","ทาสีบ้านประตูเรียบ","ฝ้าไม่มีรอยราว"],
+    "ห้องซักรีด":["พื้นไม่บิ่นราวแตก","พื้นไม่กระเด็น","เก็บรอยต่อบัว","ผนังไม่ราวแตก","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground ทำงาน","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ดวงโคมไม่บุบแตก","ฝ้าเรียบไม่ราว"],
+    "ห้องเก็บของ(ภายนอก)":["พื้นไม่บิ่นราวแตก","เก็บรอยต่อบัว","ผนังไม่ราวแตก","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground ทำงาน","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ดวงโคมไม่บุบแตก","ฝ้าเรียบไม่ราว"],
+  },
+  "หมวดงานภายใน":{
+    "ห้องรับแขก/ห้องโถง/ห้องอาหาร":["พื้นไม่บิ่นราวแตก","สีไม่เพี้ยน","เก็บรอยต่อบัว","ผนังไม่ราวแตก","สีผนังเรียบ","Wall Paper ไม่มีรอยฉีกขาด","บ้านประตูล็อกได้","กรอบไม่บุบ","กระจกไม่แตกบิ่น","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground ทำงาน","เต้ารับโทรทัศน์ใช้งานได้","เต้ารับโทรศัพท์ใช้งานได้","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ติดตั้งบล็อคสวิทซ์ได้ระดับ","ดวงโคมไม่บุบแตก","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "ตู้ Main Breaker":["ติดตั้ง Circuit Breaker ครบถ้วน","ติดตั้ง ELCB ครบถ้วน","ติดป้ายหน้าที่ Breaker ครบ","แยกสาย Ground 1เส้น/1วงจร","ต่อ Terminal Box โทรศัพท์ครบ","เครื่องสำรองไฟฉุกเฉินใช้งานได้","ติดตั้งอุปกรณ์กันขโมยครบ","อุปกรณ์กันขโมยทำงานทุกจุด"],
+    "ห้องครัว":["พื้นไม่บิ่นราวแตก","สีไม่เพี้ยน","เก็บรอยต่อบัว","ผนังไม่ราวแตก","สีผนังเรียบ","กระเบื้องไม่บิ่นราวแตก","ยาแนวเต็มร่อง","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","กรอบไม่บุบ","กระจกไม่แตกบิ่น","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground ใช้งานได้","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ดวงโคมไม่บุบแตก","Hood ดูดควันใช้งานได้","เตาไฟฟ้าใช้งานได้","ชุดครัวติดตั้งครบแข็งแรง","น้ำดีน้ำทิ้งไม่รั่วไม่ตัน","เคาท์เตอร์ไม่ชำรุดแตกบิ่น","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "ห้องเก็บของ(ภายใน)":["พื้นไม่บิ่นราวแตก","เก็บรอยต่อบัว","ผนังไม่ราวแตก","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground ทำงาน","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ดวงโคมไม่บุบแตก","ฝ้าเรียบไม่ราว"],
+    "ห้องนอนชั้นล่าง":["พื้นได้ระดับไม่โก่งไม่ยวบ","พื้นไม่มีรอยขีดข่วน","สีไม่เพี้ยน","ยาแนวบัวชิดผนัง","สีบัวเรียบ","ผนังไม่ราวแตก","สีผนังเรียบ","Wall Paper ไม่มีรอยฉีกขาด","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","กรอบไม่บุบ","กระจกไม่แตกบิ่น","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground ทำงาน","เต้ารับโทรทัศน์ใช้งานได้","เต้ารับโทรศัพท์ใช้งานได้","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ติดตั้งได้ระดับ","ดวงโคมไม่บุบแตก","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "ห้องน้ำล่าง(นอนล่าง)":["ไม่มีน้ำขังส่วนแห้ง","ไม่มีน้ำขังส่วนเปียก","ทดสอบลูกปิงปองส่วนแห้งผ่าน","ทดสอบลูกปิงปองส่วนเปียกผ่าน","พื้นไม่บิ่นราวแตก","สีไม่เพี้ยน","ยาแนวเต็มร่อง(พื้น)","กระเบื้องผนังไม่บิ่นราวแตก","สีไม่เพี้ยน(ผนัง)","ยาแนวเต็มร่อง(ผนัง)","หลอดไฟติดครบ","พัดลมดูดอากาศทำงาน","ติดตั้งได้ระดับ","ดวงโคมไม่บุบแตก","ชักโครก/สายชำระไม่รั่วไม่ตัน","อุปกรณ์ครบแข็งแรง","ฐานชักโครกไม่บิ่น","ที่ใส่ทิชชูแข็งแรงไม่บิ่น","อ่างล้างหน้าไม่รั่วไม่ตัน","อ่างก็อกอุปกรณ์ครบ","อ่างล้างหน้าไม่บิ่น","กระจกเงาไม่บิ่นราว","ฝักบัว/สบู่/ราวแขวนผ้าครบ","ชั้นวางของครบ","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","กรอบไม่บุบ","กระจกไม่แตกบิ่น","ทาสีบ้านประตูเรียบ","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "ห้องน้ำล่าง(รวม)":["ไม่มีน้ำขังส่วนแห้ง","ไม่มีน้ำขังส่วนเปียก","ทดสอบลูกปิงปองส่วนแห้งผ่าน","ทดสอบลูกปิงปองส่วนเปียกผ่าน","พื้นไม่บิ่นราวแตก","สีไม่เพี้ยน","ยาแนวเต็มร่อง(พื้น)","กระเบื้องผนังไม่บิ่นราวแตก","สีไม่เพี้ยน(ผนัง)","ยาแนวเต็มร่อง(ผนัง)","หลอดไฟติดครบ","พัดลมดูดอากาศทำงาน","ติดตั้งได้ระดับ","ดวงโคมไม่บุบแตก","ชักโครก/สายชำระไม่รั่วไม่ตัน","อุปกรณ์ครบแข็งแรง","ฐานชักโครกไม่บิ่น","ที่ใส่ทิชชูแข็งแรงไม่บิ่น","อ่างล้างหน้าไม่รั่วไม่ตัน","อ่างก็อกอุปกรณ์ครบ","อ่างล้างหน้าไม่บิ่น","กระจกเงาไม่บิ่นราว","ฝักบัว/สบู่/ราวแขวนผ้าครบ","ชั้นวางของครบ","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","กรอบไม่บุบ","กระจกไม่แตกบิ่น","ทาสีบ้านประตูเรียบ","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "บันไดขึ้นชั้น 2":["ราวจับและกันตกแข็งแรงไม่โยกคลอน","ไม้ลูกนอนได้ระดับไม่โก่ง","ไม้ลูกนอนไม่มีรอยแตก","สีและผิวบันไดเรียบ","สีและผิวราวจับเรียบ","ผนังเรียบสม่ำเสมอ","สีผนังเรียบ","Wall Paper ไม่ฉีกขาด","บ้านหน้าต่างล็อกได้","เก็บรอยต่อบัวบันได"],
+    "โถงชั้น 2":["พื้นได้ระดับไม่โก่งไม่ยวบ","พื้นไม่มีรอยขีดข่วน","สีไม่เพี้ยน","ยาแนวบัวชิดผนัง","สีบัวเรียบ","ผนังไม่ราวแตก","สีผนังเรียบ","Wall Paper ไม่ฉีกขาด","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","กรอบไม่บุบ","กระจกไม่แตกบิ่น","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground ทำงาน","เต้ารับโทรทัศน์ใช้งานได้","เต้ารับโทรศัพท์ใช้งานได้","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ติดตั้งได้ระดับ","ดวงโคมไม่บุบแตก","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "ระเบียงโถงชั้น 2":["ไม่มีน้ำขังพื้นระเบียง","ท่อระบายน้ำไม่ตัน","พื้นไม่บิ่นราวแตก","ผนังไม่ราวแตก","ราวกันตกแข็งแรงไม่เป็นสนิม","หลอดไฟติดครบ","ดวงโคมไม่บุบแตก"],
+    "ห้องพระ":["พื้นได้ระดับไม่โก่งไม่ยวบ","พื้นไม่มีรอยขีดข่วน","สีไม่เพี้ยน","ยาแนวบัวชิดผนัง","สีบัวเรียบ","ผนังไม่ราวแตก","สีผนังเรียบ","Wall Paper ไม่ฉีกขาด","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","กรอบไม่บุบ","กระจกไม่แตกบิ่น","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground ทำงาน","เต้ารับโทรทัศน์ใช้งานได้","เต้ารับโทรศัพท์ใช้งานได้","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ติดตั้งได้ระดับ","ดวงโคมไม่บุบแตก","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "ห้องนอน 1":["พื้นได้ระดับไม่โก่งไม่ยวบ","พื้นไม่มีรอยขีดข่วน","สีไม่เพี้ยน","ยาแนวบัวชิดผนัง","สีบัวเรียบ","ผนังไม่ราวแตก","สีผนังเรียบ","Wall Paper ไม่ฉีกขาด","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","กรอบไม่บุบ","กระจกไม่แตกบิ่น","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground ทำงาน","เต้ารับโทรทัศน์ใช้งานได้","เต้ารับโทรศัพท์ใช้งานได้","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ติดตั้งได้ระดับ","ดวงโคมไม่บุบแตก","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "ระเบียงห้องนอน 1":["ไม่มีน้ำขังพื้นระเบียง","ท่อระบายน้ำไม่ตัน","พื้นไม่บิ่นราวแตก","ผนังไม่ราวแตก","ราวกันตกแข็งแรงไม่เป็นสนิม","หลอดไฟติดครบ","ดวงโคมไม่บุบแตก"],
+    "ห้องน้ำนอน 1":["ไม่มีน้ำขังส่วนแห้ง","ไม่มีน้ำขังส่วนเปียก","ทดสอบลูกปิงปองส่วนแห้งผ่าน","ทดสอบลูกปิงปองส่วนเปียกผ่าน","พื้นไม่บิ่นราวแตก","สีไม่เพี้ยน","ยาแนวเต็มร่อง(พื้น)","กระเบื้องผนังไม่บิ่นราวแตก","สีไม่เพี้ยน(ผนัง)","ยาแนวเต็มร่อง(ผนัง)","หลอดไฟติดครบ","พัดลมดูดอากาศทำงาน","ดวงโคมไม่บุบแตก","อ่างอาบน้ำครบแข็งแรง","อ่างอาบน้ำไม่รั่วไม่ตัน","อ่างอาบน้ำไม่ชำรุด","ชักโครก/สายชำระไม่รั่วไม่ตัน","อุปกรณ์ครบแข็งแรง","ฐานชักโครกไม่บิ่น","ที่ใส่ทิชชูแข็งแรงไม่บิ่น","อ่างล้างหน้าไม่รั่วไม่ตัน","อ่างก็อกอุปกรณ์ครบ","อ่างล้างหน้าไม่บิ่น","กระจกเงาไม่บิ่นราว","ฝักบัว/สบู่/ราวแขวนผ้าครบ","ชั้นวางของครบ","บ้านประตูล็อกได้","อุปกรณ์ครบแข็งแรง","กรอบไม่บุบ","กระจกไม่แตกบิ่น","ทาสีบ้านประตูเรียบ","ฝ้าเรียบไม่ราว","สีฝ้าเรียบ"],
+    "ระเบียงห้องน้ำ(นอน1)":["ไม่มีน้ำขังพื้นระเบียง","ท่อระบายน้ำไม่ตัน","พื้นไม่บิ่นราวแตก","ผนังไม่ราวแตก","ราวกันตกแข็งแรงไม่เป็นสนิม","หลอดไฟติดครบ","ดวงโคมไม่บุบแตก"],
+    "ห้องนอน 2":["พื้นได้ระดับ","พื้นไม่มีรอยขีดข่วน","สีไม่เพี้ยน","ยาแนวบัว","สีบัวเรียบ","ผนังไม่ราวแตก","สีผนังเรียบ","Wall Paper ไม่ฉีกขาด","บ้านประตูล็อกได้","อุปกรณ์ครบ","กรอบไม่บุบ","กระจกไม่แตก","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground","เต้ารับโทรทัศน์","เต้ารับโทรศัพท์","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ติดตั้งได้ระดับ","ดวงโคมไม่บุบ","ฝ้าเรียบ","สีฝ้าเรียบ"],
+    "ห้องน้ำนอน 2":["ไม่มีน้ำขังส่วนแห้ง","ไม่มีน้ำขังส่วนเปียก","ทดสอบลูกปิงปองแห้งผ่าน","ทดสอบลูกปิงปองเปียกผ่าน","พื้นไม่บิ่น","สีไม่เพี้ยน","ยาแนวพื้น","กระเบื้องผนังไม่บิ่น","สีผนังไม่เพี้ยน","ยาแนวผนัง","หลอดไฟติดครบ","พัดลมดูดอากาศ","ดวงโคม","ชักโครก/สายชำระครบ","อุปกรณ์ครบ","ฐานชักโครก","ที่ใส่ทิชชู","อ่างล้างหน้าไม่รั่ว","อ่างก็อกครบ","อ่างล้างหน้าไม่บิ่น","กระจกเงาไม่บิ่น","ฝักบัว/สบู่/ราวผ้าครบ","ชั้นวางของ","บ้านประตูล็อก","กรอบไม่บุบ","กระจกไม่แตก","ทาสีประตูเรียบ","ฝ้าเรียบ","สีฝ้าเรียบ"],
+    "ระเบียงห้องนอน 2":["ไม่มีน้ำขัง","ท่อระบายน้ำไม่ตัน","พื้นไม่บิ่น","ผนังไม่ราว","ราวกันตกแข็งแรง","หลอดไฟติดครบ","ดวงโคมไม่บุบ"],
+    "ห้องนอน 3":["พื้นได้ระดับ","พื้นไม่มีรอยขีดข่วน","สีไม่เพี้ยน","ยาแนวบัว","สีบัวเรียบ","ผนังไม่ราวแตก","สีผนังเรียบ","Wall Paper ไม่ฉีกขาด","บ้านประตูล็อกได้","อุปกรณ์ครบ","กรอบไม่บุบ","กระจกไม่แตก","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground","เต้ารับโทรทัศน์","เต้ารับโทรศัพท์","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ติดตั้งได้ระดับ","ดวงโคมไม่บุบ","ฝ้าเรียบ","สีฝ้าเรียบ"],
+    "ห้องน้ำนอน 3":["ไม่มีน้ำขังแห้ง","ไม่มีน้ำขังเปียก","ลูกปิงปองแห้งผ่าน","ลูกปิงปองเปียกผ่าน","พื้นไม่บิ่น","สีไม่เพี้ยน","ยาแนวพื้น","กระเบื้องผนังไม่บิ่น","สีผนังไม่เพี้ยน","ยาแนวผนัง","หลอดไฟติดครบ","พัดลมดูดอากาศ","ดวงโคม","ชักโครก/สายชำระ","อุปกรณ์ครบ","ฐานชักโครก","ที่ใส่ทิชชู","อ่างล้างหน้า","อ่างก็อกครบ","อ่างล้างหน้าไม่บิ่น","กระจกเงา","ฝักบัว/สบู่/ราวผ้า","ชั้นวางของ","บ้านประตูล็อก","กรอบไม่บุบ","กระจกไม่แตก","ทาสีประตูเรียบ","ฝ้าเรียบ","สีฝ้าเรียบ"],
+    "ระเบียงห้องนอน 3":["ไม่มีน้ำขัง","ท่อระบายน้ำไม่ตัน","พื้นไม่บิ่น","ผนังไม่ราว","ราวกันตกแข็งแรง","หลอดไฟติดครบ","ดวงโคมไม่บุบ"],
+    "ห้องนอน 4":["พื้นได้ระดับ","พื้นไม่มีรอยขีดข่วน","สีไม่เพี้ยน","ยาแนวบัว","สีบัวเรียบ","ผนังไม่ราวแตก","สีผนังเรียบ","Wall Paper ไม่ฉีกขาด","บ้านประตูล็อกได้","อุปกรณ์ครบ","กรอบไม่บุบ","กระจกไม่แตก","ทาสีบ้านประตูเรียบ","เต้ารับ Load Ground","เต้ารับโทรทัศน์","เต้ารับโทรศัพท์","สวิทช์ไฟใช้งานได้","หลอดไฟติดครบ","ติดตั้งได้ระดับ","ดวงโคมไม่บุบ","ฝ้าเรียบ","สีฝ้าเรียบ"],
+    "ห้องน้ำนอน 4":["ไม่มีน้ำขังแห้ง","ไม่มีน้ำขังเปียก","ลูกปิงปองแห้งผ่าน","ลูกปิงปองเปียกผ่าน","พื้นไม่บิ่น","สีไม่เพี้ยน","ยาแนวพื้น","กระเบื้องผนังไม่บิ่น","สีผนังไม่เพี้ยน","ยาแนวผนัง","หลอดไฟติดครบ","พัดลมดูดอากาศ","ดวงโคม","ชักโครก/สายชำระ","อุปกรณ์ครบ","ฐานชักโครก","ที่ใส่ทิชชู","อ่างล้างหน้า","อ่างก็อกครบ","อ่างล้างหน้าไม่บิ่น","กระจกเงา","ฝักบัว/สบู่/ราวผ้า","ชั้นวางของ","บ้านประตูล็อก","กรอบไม่บุบ","กระจกไม่แตก","ทาสีประตูเรียบ","ฝ้าเรียบ","สีฝ้าเรียบ"],
+    "ระเบียงห้องนอน 4":["ไม่มีน้ำขัง","ท่อระบายน้ำไม่ตัน","พื้นไม่บิ่น","ผนังไม่ราว","ราวกันตกแข็งแรง","หลอดไฟติดครบ","ดวงโคมไม่บุบ"],
+  }
+};
+
+const bk=(c,s,i)=>`${c}|||${s}|||${i}`;
+
+// ── Photo component ────────────────────────────────────────────────────────
+function Photos({ k, photos, setPhotos, color }) {
+  const fileRef = useRef();
+  const camRef  = useRef();
+  const imgs = photos[k] || [];
+
+  const add = (file) => {
+    if (!file) return;
+    const rd = new FileReader();
+    rd.onload = e => setPhotos(p=>({...p,[k]:[...(p[k]||[]),{url:e.target.result,name:file.name}]}));
+    rd.readAsDataURL(file);
+  };
+  const del = idx => setPhotos(p=>{const a=[...(p[k]||[])];a.splice(idx,1);return{...p,[k]:a};});
+
+  return (
+    <div style={{marginTop:8}}>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
+        <button onClick={()=>camRef.current.click()} style={photobtn(color)}>📷 ถ่ายรูป</button>
+        <button onClick={()=>fileRef.current.click()} style={photobtn2(color)}>🖼️ เลือกรูป</button>
+        {imgs.length===0
+          ? <span style={{fontSize:11,color:"#EF4444",fontWeight:600}}>⚠️ กรุณาถ่ายรูปประกอบ</span>
+          : <span style={{fontSize:11,color:"#16A34A",fontWeight:600}}>✓ {imgs.length} รูป</span>}
+        <input ref={camRef}  type="file" accept="image/*" capture="environment" style={{display:"none"}} onChange={e=>{add(e.target.files[0]);e.target.value="";}}/>
+        <input ref={fileRef} type="file" accept="image/*" multiple          style={{display:"none"}} onChange={e=>{[...e.target.files].forEach(add);e.target.value="";}}/>
+      </div>
+      {imgs.length>0 && (
+        <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
+          {imgs.map((img,i)=>(
+            <div key={i} style={{position:"relative",width:68,height:68}}>
+              <img src={img.url} style={{width:68,height:68,objectFit:"cover",borderRadius:8,border:"2px solid #FCA5A5"}}/>
+              <button onClick={()=>del(i)} style={{position:"absolute",top:-5,right:-5,width:18,height:18,background:"#DC2626",color:"white",border:"none",borderRadius:9,fontSize:11,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",padding:0,lineHeight:1}}>×</button>
+              <div style={{position:"absolute",bottom:0,left:0,right:0,background:"rgba(0,0,0,0.5)",color:"white",fontSize:8,textAlign:"center",borderRadius:"0 0 6px 6px"}}>รูป{i+1}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const photobtn = c=>({display:"flex",alignItems:"center",gap:5,padding:"6px 13px",background:c,color:"white",border:"none",borderRadius:20,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"});
+const photobtn2 = c=>({display:"flex",alignItems:"center",gap:5,padding:"6px 13px",background:"white",color:c,border:`2px solid ${c}`,borderRadius:20,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"});
+
+// ── Main ───────────────────────────────────────────────────────────────────
+function App() {
+  const [step,   setStep]   = useState("setup");
+  const [proj,   setProj]   = useState("");
+  const [plot,   setPlot]   = useState("");
+  const [htype,  setHtype]  = useState("บ้านเดี่ยว");
+  const [insp,   setInsp]   = useState("");
+  const [recv,   setRecv]   = useState("");
+  const [supv,   setSupv]   = useState("");
+  const [date,   setDate]   = useState(new Date().toISOString().slice(0,10));
+  const [res,      setRes]      = useState({});
+  const [notes,    setNotes]    = useState({});
+  const [photos,   setPhotos]   = useState({});
+  const [fixStart, setFixStart] = useState({}); // key -> "YYYY-MM-DD"
+  const [fixEnd,   setFixEnd]   = useState({}); // key -> "YYYY-MM-DD"
+  const [customItems, setCustomItems] = useState([]); // [{id,label}]
+  const [cat,    setCat]    = useState(null);
+  const [lb,     setLb]     = useState(null);
+
+  const pc = proj ? PROJECTS[proj].color : "#1B3A6B";
+  const pl = proj ? PROJECTS[proj].light : "#E8EEF8";
+
+  const ok = useCallback(s=>{ const a=AVAIL[s]; return !a||a.includes(htype); },[htype]);
+
+  const stats = useCallback(()=>{
+    let t=0,p=0,f=0,n=0;
+    for(const [c,ss] of Object.entries(SECTIONS)) for(const [s,it] of Object.entries(ss)){
+      if(!ok(s)) continue;
+      it.forEach((_,i)=>{t++;const r=res[bk(c,s,i)];if(r==="p")p++;else if(r==="f")f++;else if(r==="n")n++;});
+    }
+    customItems.forEach(ci=>{
+      const r=res[`custom|||${ci.id}`];
+      if(r){ t++; if(r==="p")p++;else if(r==="f")f++;else if(r==="n")n++; }
+    });
+    return{t,p,f,n,pending:t-p-f-n};
+  },[res,ok,customItems]);
+
+  const ST = stats();
+  const pct = ST.t>0?Math.round(((ST.p+ST.n)/ST.t)*100):0;
+
+  const fails = useCallback(()=>{
+    const out=[]; let seq=0;
+    for(const [c,ss] of Object.entries(SECTIONS)) for(const [s,it] of Object.entries(ss)){
+      if(!ok(s)) continue;
+      it.forEach((item,i)=>{seq++;const k=bk(c,s,i);if(res[k]==="f") out.push({seq,c,s,item,note:notes[k]||"",imgs:photos[k]||[],fixStart:fixStart[k]||"",fixEnd:fixEnd[k]||""});});
+    }
+    // custom items
+    customItems.forEach((ci,i)=>{
+      const k=`custom|||${ci.id}`;
+      if(res[k]==="f") out.push({seq:++seq,c:"หัวข้ออื่นๆ",s:"เพิ่มเติม",item:ci.label,note:notes[k]||"",imgs:photos[k]||[],fixStart:fixStart[k]||"",fixEnd:fixEnd[k]||""});
+    });
+    return out;
+  },[res,notes,photos,ok,customItems,fixStart,fixEnd]);
+
+  const handlePrint = () => {
+    const fl=fails();
+    const ds=new Date(date).toLocaleDateString("th-TH",{year:"numeric",month:"long",day:"numeric"});
+    const photoHtml=imgs=>imgs.length===0?'<span style="color:#94A3B8;font-size:11px">ไม่มีรูปภาพ</span>':
+      `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${imgs.map((img,i)=>`<div style="text-align:center"><img src="${img.url}" style="width:110px;height:82px;object-fit:cover;border-radius:6px;border:1px solid #FCA5A5"/><div style="font-size:9px;color:#888;margin-top:2px">รูป ${i+1}</div></div>`).join("")}</div>`;
+    const html=`<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8">
+<title>รายงานตรวจบ้าน ${proj} แปลง ${plot}</title>
+<style>@import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}body{font-family:'Sarabun',sans-serif;font-size:13px;color:#1a1a1a}
+.page{max-width:210mm;margin:0 auto;padding:18mm 16mm}
+.hdr{border-bottom:3px solid ${pc};padding-bottom:12px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start}
+.title{font-size:22px;font-weight:700;color:${pc};margin:4px 0 2px}
+.badge{background:${pc};color:white;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:600}
+.info{display:grid;grid-template-columns:1fr 1fr;gap:7px 22px;margin:14px 0;padding:12px 14px;background:#f8f9fb;border-left:4px solid ${pc};border-radius:4px}
+.ir{display:flex;gap:6px}.il{font-size:11px;color:#888;min-width:110px;font-weight:600}.iv{font-size:13px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:12px 0 18px}
+.sb{text-align:center;padding:9px;border-radius:6px}.sn{font-size:22px;font-weight:800}.sl{font-size:10px;color:#555;margin-top:2px}
+.sh{font-size:14px;font-weight:700;color:white;background:${pc};padding:8px 14px;margin:18px 0 0;border-radius:4px 4px 0 0}
+table{width:100%;border-collapse:collapse}th{background:#f1f5f9;font-size:11px;font-weight:700;color:#555;text-align:left;padding:6px 10px;border-bottom:1px solid #e2e8f0}
+td{padding:9px 10px;border-bottom:1px solid #f1f5f9;vertical-align:top;font-size:12px}tr:last-child td{border-bottom:none}
+.fb{background:#FEE2E2;color:#991B1B;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700}
+.sig{margin-top:34px;page-break-inside:avoid}.sg{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:14px}
+.sb2{border-top:1px solid #ccc;padding-top:10px;text-align:center}.sr{font-size:11px;color:#888;margin-bottom:26px}
+.sn2{font-size:12px;font-weight:600;border-bottom:1px dotted #999;padding-bottom:4px;margin-bottom:4px;min-height:24px;display:flex;align-items:flex-end;justify-content:center}
+.ft{margin-top:26px;padding-top:10px;border-top:1px solid #e5e7eb;font-size:10px;color:#aaa;display:flex;justify-content:space-between}
+@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}td{page-break-inside:avoid}}</style></head><body>
+<div class="page">
+<div class="hdr"><div><div style="font-size:10px;color:#888;letter-spacing:2px;text-transform:uppercase">House Inspection Report</div><div class="title">รายงานตรวจสภาพบ้าน</div><div style="font-size:12px;color:#666">เฉพาะรายการที่ไม่ผ่านการตรวจสอบ (พร้อมรูปถ่าย)</div></div><div class="badge">${proj}</div></div>
+<div class="info">${[["โครงการ",proj],["แปลง",plot],["ประเภทบ้าน",htype],["วันที่ตรวจ",ds],["ผู้ตรวจ",insp||"—"],["ผู้ตรวจรับ-ส่งมอบ",recv||"—"],["ผู้ควบคุมงาน",supv||"—"]].map(([l,v])=>`<div class="ir"><span class="il">${l}</span><span class="iv">${v}</span></div>`).join("")}</div>
+<div class="stats">
+<div class="sb" style="background:#EEF2FF;border:1px solid #C7D2FE"><div class="sn" style="color:#4338CA">${ST.t}</div><div class="sl">รายการทั้งหมด</div></div>
+<div class="sb" style="background:#DCFCE7;border:1px solid #86EFAC"><div class="sn" style="color:#166534">${ST.p}</div><div class="sl">ผ่าน</div></div>
+<div class="sb" style="background:#FEE2E2;border:1px solid #FCA5A5"><div class="sn" style="color:#991B1B">${ST.f}</div><div class="sl">ไม่ผ่าน</div></div>
+<div class="sb" style="background:#F0F9FF;border:1px solid #BAE6FD"><div class="sn" style="color:#0369A1">${ST.n}</div><div class="sl">ไม่มีในแบบ</div></div>
+</div>
+${fl.length===0?`<div style="background:#F0FDF4;border:2px solid #86EFAC;border-radius:8px;padding:28px;text-align:center"><div style="font-size:38px;margin-bottom:8px">✅</div><div style="font-size:17px;font-weight:700;color:#166534">บ้านผ่านการตรวจสอบทุกรายการ</div></div>`:`
+<div class="sh">❌ รายการที่ไม่ผ่าน (${fl.length} รายการ) — แผนติดตามแก้ไข</div>
+<table>
+<tr>
+  <th style="width:30px">ลำดับ</th>
+  <th style="width:110px">หัวข้อ/ห้อง</th>
+  <th>รายการที่ไม่ผ่าน + รูปภาพ</th>
+  <th style="width:90px">📅 วันเริ่มแก้ไข</th>
+  <th style="width:90px">📅 วันแล้วเสร็จ</th>
+  <th style="width:50px">จำนวนวัน</th>
+  <th style="width:42px">สถานะ</th>
+</tr>
+${fl.map((f,i)=>{
+  const dayCount = f.fixStart&&f.fixEnd
+    ? Math.ceil((new Date(f.fixEnd)-new Date(f.fixStart))/(1000*60*60*24))+1
+    : "—";
+  const fmtDate = d => d ? new Date(d).toLocaleDateString("th-TH",{day:"numeric",month:"short",year:"2-digit"}) : "................";
+  return `<tr style="background:${i%2===0?"#fff":"#FFF5F5"}">
+<td style="text-align:center;color:#999;font-size:11px">${f.seq}</td>
+<td style="font-size:11px;color:#64748B">${f.c}<br/><strong>${f.s}</strong></td>
+<td>
+  <div style="font-weight:600;margin-bottom:${f.note||f.imgs.length?4:0}px">${f.item}</div>
+  ${f.note?`<div style="color:#B45309;font-style:italic;font-size:11px;margin-bottom:${f.imgs.length?4:0}px">📝 ${f.note}</div>`:""}
+  ${photoHtml(f.imgs)}
+</td>
+<td style="text-align:center;font-size:12px;color:#1E293B;font-weight:600">${fmtDate(f.fixStart)}</td>
+<td style="text-align:center;font-size:12px;color:#1E293B;font-weight:600">${fmtDate(f.fixEnd)}</td>
+<td style="text-align:center;font-size:13px;font-weight:700;color:${f.fixStart&&f.fixEnd?"#7C3AED":"#94A3B8"}">${dayCount}</td>
+<td style="text-align:center"><span class="fb">ไม่ผ่าน</span></td>
+</tr>`;}).join("")}
+</table>
+<div style="margin-top:14px;padding:10px 14px;background:#F0F9FF;border:1px solid #BAE6FD;border-radius:6px;font-size:11px;color:#0369A1">
+  📊 สรุปแผน: พบ Defect ${fl.length} รายการ | มีแผนแก้ไขแล้ว ${fl.filter(f=>f.fixStart&&f.fixEnd).length} รายการ | ยังไม่มีแผน ${fl.filter(f=>!f.fixStart||!f.fixEnd).length} รายการ
+</div>`}
+<div class="sig"><div style="font-size:13px;font-weight:700;margin-bottom:3px">ลายมือชื่อผู้เกี่ยวข้อง</div>
+<div style="font-size:11px;color:#888;margin-bottom:12px">ได้ตรวจสอบบ้านแปลงดังกล่าวเป็นที่เรียบร้อย และรับทราบรายการที่ต้องแก้ไข</div>
+<div class="sg">${[["ผู้ตรวจบ้าน (โฟร์แมน/วิศวกร)",insp],["ผู้ตรวจรับ - ผู้ส่งมอบ",recv],["ผู้ควบคุมงาน (PM)",supv]].map(([r,n])=>`<div class="sb2"><div class="sr">${r}</div><div class="sn2">${n||""}</div><div style="font-size:11px;color:#888">วันที่ ...................</div></div>`).join("")}</div></div>
+<div class="ft"><span>พิมพ์เมื่อ: ${new Date().toLocaleDateString("th-TH",{year:"numeric",month:"long",day:"numeric"})}</span><span>${proj} | แปลง ${plot} | ${htype}</span></div>
+</div></body></html>`;
+    const w=window.open("","_blank","width=960,height=760");
+    w.document.write(html); w.document.close(); w.focus();
+    setTimeout(()=>w.print(),700);
+  };
+
+  // ── SETUP ──────────────────────────────────────────────────────────────────
+  if(step==="setup") return(
+    <div style={{minHeight:"100vh",background:"linear-gradient(135deg,#0f1f40,#1B3A6B,#2E5FA3)",display:"flex",alignItems:"center",justifyContent:"center",padding:20,fontFamily:"'Sarabun',sans-serif"}}>
+      <div style={{width:"100%",maxWidth:530,background:"white",borderRadius:16,overflow:"hidden",boxShadow:"0 32px 80px rgba(0,0,0,0.4)"}}>
+        <div style={{background:"linear-gradient(135deg,#1B3A6B,#2E5FA3)",padding:"24px 28px",color:"white"}}>
+          <div style={{fontSize:10,letterSpacing:2,opacity:.7,marginBottom:4}}>HOUSE INSPECTION SYSTEM</div>
+          <div style={{fontSize:22,fontWeight:700,marginBottom:2}}>ระบบตรวจบ้าน</div>
+          <div style={{fontSize:12,opacity:.75}}>กรุณากรอกข้อมูลก่อนเริ่มตรวจ</div>
+        </div>
+        <div style={{padding:"22px 28px",display:"grid",gap:15}}>
+          <div>
+            <label style={L}>🏗️ โครงการ *</label>
+            <select value={proj} onChange={e=>{setProj(e.target.value);setPlot("");}} style={S}>
+              <option value="">— เลือกโครงการ —</option>
+              {Object.keys(PROJECTS).map(p=><option key={p}>{p}</option>)}
+            </select>
+          </div>
+          {proj&&<div>
+            <label style={L}>🏠 แปลงที่ *</label>
+            <select value={plot} onChange={e=>setPlot(e.target.value)} style={S}>
+              <option value="">— เลือกแปลง —</option>
+              {PROJECTS[proj].plots.map(p=><option key={p}>{p}</option>)}
+            </select>
+          </div>}
+          <div>
+            <label style={L}>🏡 ประเภทบ้าน *</label>
+            <div style={{display:"flex",gap:7}}>
+              {HOME_TYPES.map(t=>(
+                <button key={t} onClick={()=>setHtype(t)}
+                  style={{flex:1,padding:"9px 6px",border:`2px solid ${htype===t?"#2E5FA3":"#e2e8f0"}`,borderRadius:8,background:htype===t?"#EEF2FF":"white",color:htype===t?"#2E5FA3":"#555",fontWeight:htype===t?700:400,cursor:"pointer",fontSize:12,fontFamily:"inherit"}}>
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:11}}>
+            <div><label style={L}>📅 วันที่ตรวจ</label><input type="date" value={date} onChange={e=>setDate(e.target.value)} style={I}/></div>
+            <div><label style={L}>👷 ผู้ตรวจ</label><input value={insp} onChange={e=>setInsp(e.target.value)} placeholder="ชื่อผู้ตรวจ" style={I}/></div>
+            <div><label style={L}>🤝 ผู้ตรวจรับ-ส่งมอบ</label><input value={recv} onChange={e=>setRecv(e.target.value)} placeholder="ชื่อผู้รับมอบ" style={I}/></div>
+            <div><label style={L}>🎯 ผู้ควบคุมงาน (PM)</label><input value={supv} onChange={e=>setSupv(e.target.value)} placeholder="ชื่อผู้ควบคุม" style={I}/></div>
+          </div>
+          <button disabled={!proj||!plot}
+            onClick={()=>{setStep("inspect");setRes({});setNotes({});setPhotos({});setFixStart({});setFixEnd({});setCustomItems([]);setCat(Object.keys(SECTIONS)[0]);}}
+            style={{padding:13,background:proj&&plot?"linear-gradient(135deg,#1B3A6B,#2E5FA3)":"#e2e8f0",color:proj&&plot?"white":"#aaa",border:"none",borderRadius:10,fontSize:16,fontWeight:700,cursor:proj&&plot?"pointer":"default",fontFamily:"inherit",marginTop:3}}>
+            เริ่มตรวจบ้าน →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // ── INSPECT ────────────────────────────────────────────────────────────────
+  if(step==="inspect"){
+    const cats=Object.keys(SECTIONS);
+    return(
+      <div style={{minHeight:"100vh",background:"#F0F4F8",fontFamily:"'Sarabun',sans-serif"}}>
+        {/* Topbar */}
+        <div style={{background:pc,color:"white",padding:"9px 14px",display:"flex",alignItems:"center",gap:10,position:"sticky",top:0,zIndex:100,boxShadow:"0 2px 12px rgba(0,0,0,0.3)"}}>
+          <button onClick={()=>setStep("setup")} style={{background:"rgba(255,255,255,0.15)",border:"none",color:"white",padding:"5px 11px",borderRadius:6,cursor:"pointer",fontFamily:"inherit",fontSize:12,flexShrink:0}}>← กลับ</button>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontSize:9,opacity:.7}}>กำลังตรวจ</div>
+            <div style={{fontSize:12,fontWeight:700,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{proj} · {plot} · {htype}</div>
+          </div>
+          <div style={{flexShrink:0,textAlign:"right"}}>
+            <div style={{fontSize:9,opacity:.75,marginBottom:2}}>{pct}%</div>
+            <div style={{width:90,height:5,background:"rgba(255,255,255,0.2)",borderRadius:3,overflow:"hidden"}}>
+              <div style={{width:`${pct}%`,height:"100%",background:"#4ADE80",borderRadius:3}}/>
+            </div>
+          </div>
+          <div style={{display:"flex",gap:4,flexShrink:0}}>
+            {[["✓",ST.p],["✗",ST.f],["—",ST.n]].map(([s,n])=>(
+              <div key={s} style={{background:"rgba(255,255,255,0.15)",borderRadius:5,padding:"2px 7px",textAlign:"center"}}>
+                <div style={{fontSize:8,opacity:.7}}>{s}</div>
+                <div style={{fontSize:13,fontWeight:700}}>{n}</div>
+              </div>
+            ))}
+          </div>
+          <button onClick={()=>setStep("report")} style={{background:"#16A34A",border:"none",color:"white",padding:"6px 12px",borderRadius:7,cursor:"pointer",fontFamily:"inherit",fontWeight:700,fontSize:12,flexShrink:0}}>รายงาน →</button>
+        </div>
+
+        <div style={{display:"flex",maxWidth:1200,margin:"0 auto"}}>
+          {/* Sidebar */}
+          <div style={{width:180,flexShrink:0,background:"white",minHeight:"calc(100vh - 46px)",borderRight:"1px solid #E2E8F0",position:"sticky",top:46,height:"calc(100vh - 46px)",overflowY:"auto"}}>
+            {cats.map(c=>{
+              const cf=Object.entries(SECTIONS[c]).reduce((a,[s,it])=>{
+                if(!ok(s)) return a;
+                return a+it.filter((_,i)=>res[bk(c,s,i)]==="f").length;
+              },0);
+              return(
+                <button key={c} onClick={()=>setCat(c)}
+                  style={{width:"100%",textAlign:"left",padding:"10px 12px",border:"none",borderLeft:`3px solid ${cat===c?pc:"transparent"}`,background:cat===c?pl:"white",color:cat===c?pc:"#374151",cursor:"pointer",fontFamily:"inherit",fontSize:11,fontWeight:cat===c?700:400,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                  <span>{c}</span>
+                  {cf>0&&<span style={{background:"#FEE2E2",color:"#DC2626",borderRadius:10,padding:"1px 6px",fontSize:10,fontWeight:700}}>{cf}</span>}
+                </button>
+              );
+            })}
+            <button onClick={()=>setCat("__custom__")}
+              style={{width:"100%",textAlign:"left",padding:"10px 12px",border:"none",borderLeft:`3px solid ${cat==="__custom__"?"#7C3AED":"transparent"}`,background:cat==="__custom__"?"#F5F3FF":"white",color:cat==="__custom__"?"#7C3AED":"#374151",cursor:"pointer",fontFamily:"inherit",fontSize:11,fontWeight:cat==="__custom__"?700:400,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+              <span>➕ หัวข้ออื่นๆ</span>
+              {customItems.filter(ci=>res[`custom|||${ci.id}`]==="f").length>0&&(
+                <span style={{background:"#FEE2E2",color:"#DC2626",borderRadius:10,padding:"1px 6px",fontSize:10,fontWeight:700}}>{customItems.filter(ci=>res[`custom|||${ci.id}`]==="f").length}</span>
+              )}
+            </button>
+
+            </button>
+          </div>
+
+          {/* Content */}
+          <div style={{flex:1,padding:14,overflowY:"auto"}}>
+            {/* Custom "อื่นๆ" section */}
+            {cat==="__custom__"&&(
+              <div style={{marginBottom:12}}>
+                <div style={{background:"#F5F3FF",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 3px rgba(0,0,0,0.07)"}}>
+                  <div style={{background:"#7C3AED",padding:"10px 14px",display:"flex",alignItems:"center",gap:8}}>
+                    <span style={{fontSize:13,fontWeight:700,color:"white",flex:1}}>➕ หัวข้ออื่นๆ — เพิ่มรายการที่ไม่มีในรายการมาตรฐาน</span>
+                    <button onClick={()=>{const id=Date.now();setCustomItems(p=>[...p,{id,label:""}]);}}
+                      style={{padding:"5px 14px",background:"white",color:"#7C3AED",border:"none",borderRadius:20,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",flexShrink:0}}>
+                      + เพิ่มรายการ
+                    </button>
+                  </div>
+                  {customItems.length===0&&(
+                    <div style={{padding:"28px",textAlign:"center",color:"#94A3B8",fontSize:13}}>
+                      กดปุ่ม "+ เพิ่มรายการ" เพื่อเพิ่มรายการตรวจที่ไม่มีในรายการมาตรฐาน
+                    </div>
+                  )}
+                  {customItems.map((ci,i)=>{
+                    const k=`custom|||${ci.id}`;
+                    const r=res[k]; const isFail=r==="f";
+                    return(
+                      <div key={ci.id} style={{padding:"10px 14px",borderBottom:"1px solid #F3F0FF",background:isFail?"#FFF5F5":r==="p"?"#F0FDF4":"white"}}>
+                        <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
+                          <span style={{minWidth:19,height:19,background:"#EDE9FE",borderRadius:10,display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,color:"#7C3AED",fontWeight:700,marginTop:2,flexShrink:0}}>{i+1}</span>
+                          <div style={{flex:1}}>
+                            <div style={{display:"flex",gap:8,marginBottom:5,alignItems:"center"}}>
+                              <input value={ci.label} onChange={e=>{const v=e.target.value;setCustomItems(p=>p.map(x=>x.id===ci.id?{...x,label:v}:x));}}
+                                placeholder="ระบุรายการที่ต้องตรวจ..."
+                                style={{flex:1,padding:"6px 10px",border:"1px solid #DDD6FE",borderRadius:6,fontSize:12,fontFamily:"inherit",outline:"none",color:"#1E293B"}}/>
+                              <button onClick={()=>{setCustomItems(p=>p.filter(x=>x.id!==ci.id));const upd={...res};delete upd[k];setRes(upd);}}
+                                style={{padding:"4px 10px",background:"#FEE2E2",color:"#DC2626",border:"none",borderRadius:6,fontSize:11,cursor:"pointer",fontFamily:"inherit",flexShrink:0}}>
+                                ลบ
+                              </button>
+                            </div>
+                            <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                              {[["p","✓ ผ่าน","#16A34A","#DCFCE7"],["f","✗ ไม่ผ่าน","#DC2626","#FEE2E2"],["n","— ไม่มี","#0284C7","#E0F2FE"]].map(([v,label,tc,bg])=>(
+                                <button key={v} onClick={()=>setRes(x=>({...x,[k]:x[k]===v?undefined:v}))}
+                                  style={{padding:"4px 11px",border:`2px solid ${r===v?tc:"#E2E8F0"}`,borderRadius:20,background:r===v?bg:"white",color:r===v?tc:"#64748B",fontSize:12,fontWeight:r===v?700:400,cursor:"pointer",fontFamily:"inherit"}}>
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                            {isFail&&(
+                              <div style={{marginTop:7,background:"#FFF1F1",borderRadius:8,padding:"9px 11px",border:"1px solid #FECACA"}}>
+                                <input value={notes[k]||""} onChange={e=>setNotes(x=>({...x,[k]:e.target.value}))}
+                                  placeholder="📝 ระบุรายละเอียดปัญหา..."
+                                  style={{width:"100%",padding:"7px 10px",border:"1px solid #FCA5A5",borderRadius:6,fontSize:12,fontFamily:"inherit",background:"white",color:"#7F1D1D",outline:"none",marginBottom:2}}/>
+                                <Photos k={k} photos={photos} setPhotos={setPhotos} color="#7C3AED"/>
+                                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:8}}>
+                                  <div>
+                                    <div style={{fontSize:10,color:"#7F1D1D",fontWeight:700,marginBottom:3}}>📅 วันเริ่มแก้ไข</div>
+                                    <input type="date" value={fixStart[k]||""} onChange={e=>setFixStart(x=>({...x,[k]:e.target.value}))}
+                                      style={{width:"100%",padding:"5px 8px",border:"1px solid #FCA5A5",borderRadius:6,fontSize:11,fontFamily:"inherit",background:"white",color:"#1E293B",outline:"none"}}/>
+                                  </div>
+                                  <div>
+                                    <div style={{fontSize:10,color:"#7F1D1D",fontWeight:700,marginBottom:3}}>📅 วันแล้วเสร็จ (แผน)</div>
+                                    <input type="date" value={fixEnd[k]||""} onChange={e=>setFixEnd(x=>({...x,[k]:e.target.value}))}
+                                      style={{width:"100%",padding:"5px 8px",border:"1px solid #FCA5A5",borderRadius:6,fontSize:11,fontFamily:"inherit",background:"white",color:"#1E293B",outline:"none"}}/>
+                                  </div>
+                                </div>
+                                {fixStart[k]&&fixEnd[k]&&(
+                                  <div style={{marginTop:5,fontSize:11,color:"#7C3AED",fontWeight:700,textAlign:"right"}}>
+                                    ⏱️ {Math.ceil((new Date(fixEnd[k])-new Date(fixStart[k]))/(1000*60*60*24))+1} วัน
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {cat&&Object.entries(SECTIONS[cat]).map(([sub,items])=>{
+              const av=ok(sub);
+              const passedAll = av && items.every((_,i)=>res[bk(cat,sub,i)]==="p");
+              const passCount = items.filter((_,i)=>res[bk(cat,sub,i)]==="p").length;
+
+              const handlePassAll = () => {
+                setRes(prev => {
+                  const updated = {...prev};
+                  items.forEach((_,i) => { updated[bk(cat,sub,i)] = "p"; });
+                  return updated;
+                });
+              };
+              const handleClearAll = () => {
+                setRes(prev => {
+                  const updated = {...prev};
+                  items.forEach((_,i) => { delete updated[bk(cat,sub,i)]; });
+                  return updated;
+                });
+              };
+
+              return(
+                <div key={sub} style={{marginBottom:12,background:"white",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 3px rgba(0,0,0,0.07)",opacity:av?1:0.4}}>
+                  <div style={{background:passedAll?"#DCFCE7":av?pl:"#F1F5F9",padding:"8px 13px",display:"flex",alignItems:"center",gap:8,transition:"background 0.3s"}}>
+                    <span style={{fontSize:12,fontWeight:700,color:passedAll?"#166534":av?pc:"#94A3B8",flex:1}}>
+                      {passedAll ? "✅ " : ""}{sub}
+                    </span>
+                    {!av&&<span style={{fontSize:10,background:"#E2E8F0",color:"#64748B",padding:"2px 7px",borderRadius:10,fontWeight:600}}>ไม่มีในแบบ</span>}
+                    {av&&(
+                      <>
+                        <span style={{fontSize:10,color:passedAll?"#166534":"#64748B",fontWeight:passedAll?700:400}}>{passCount}/{items.length}</span>
+                        {!passedAll
+                          ? <button onClick={handlePassAll}
+                              style={{padding:"4px 12px",background:pc,color:"white",border:"none",borderRadius:20,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap",flexShrink:0}}>
+                              ✓ ผ่านทั้งหมด
+                            </button>
+                          : <button onClick={handleClearAll}
+                              style={{padding:"4px 10px",background:"white",color:"#94A3B8",border:"1px solid #D1D5DB",borderRadius:20,fontSize:10,fontWeight:500,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap",flexShrink:0}}>
+                              ล้าง
+                            </button>
+                        }
+                      </>
+                    )}
+                  </div>
+                  {items.map((item,i)=>{
+                    const k=bk(cat,sub,i); const r=res[k]; const isFail=r==="f";
+                    return(
+                      <div key={i} style={{padding:"9px 13px",borderBottom:"1px solid #F8FAFC",background:isFail?"#FFF5F5":r==="p"?"#F0FDF4":"white"}}>
+                        <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
+                          <span style={{minWidth:19,height:19,background:"#F1F5F9",borderRadius:10,display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,color:"#94A3B8",fontWeight:700,marginTop:2,flexShrink:0}}>{i+1}</span>
+                          <div style={{flex:1}}>
+                            <div style={{fontSize:13,color:"#1E293B",marginBottom:5,lineHeight:1.5}}>{item}</div>
+                            <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                              {[["p","✓ ผ่าน","#16A34A","#DCFCE7"],["f","✗ ไม่ผ่าน","#DC2626","#FEE2E2"],["n","— ไม่มี","#0284C7","#E0F2FE"]].map(([v,label,tc,bg])=>(
+                                <button key={v} disabled={!av} onClick={()=>setRes(x=>({...x,[k]:x[k]===v?undefined:v}))}
+                                  style={{padding:"4px 11px",border:`2px solid ${r===v?tc:"#E2E8F0"}`,borderRadius:20,background:r===v?bg:"white",color:r===v?tc:"#64748B",fontSize:12,fontWeight:r===v?700:400,cursor:av?"pointer":"default",fontFamily:"inherit"}}>
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                            {isFail&&(
+                              <div style={{marginTop:7,background:"#FFF1F1",borderRadius:8,padding:"9px 11px",border:"1px solid #FECACA"}}>
+                                <input value={notes[k]||""} onChange={e=>setNotes(x=>({...x,[k]:e.target.value}))}
+                                  placeholder="📝 ระบุรายละเอียดปัญหา..."
+                                  style={{width:"100%",padding:"7px 10px",border:"1px solid #FCA5A5",borderRadius:6,fontSize:12,fontFamily:"inherit",background:"white",color:"#7F1D1D",outline:"none",marginBottom:2}}/>
+                                <Photos k={k} photos={photos} setPhotos={setPhotos} color={pc}/>
+                                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:8}}>
+                                  <div>
+                                    <div style={{fontSize:10,color:"#7F1D1D",fontWeight:700,marginBottom:3}}>📅 วันเริ่มแก้ไข</div>
+                                    <input type="date" value={fixStart[k]||""} onChange={e=>setFixStart(x=>({...x,[k]:e.target.value}))}
+                                      style={{width:"100%",padding:"5px 8px",border:"1px solid #FCA5A5",borderRadius:6,fontSize:11,fontFamily:"inherit",background:"white",color:"#1E293B",outline:"none"}}/>
+                                  </div>
+                                  <div>
+                                    <div style={{fontSize:10,color:"#7F1D1D",fontWeight:700,marginBottom:3}}>📅 วันแล้วเสร็จ (แผน)</div>
+                                    <input type="date" value={fixEnd[k]||""} onChange={e=>setFixEnd(x=>({...x,[k]:e.target.value}))}
+                                      style={{width:"100%",padding:"5px 8px",border:"1px solid #FCA5A5",borderRadius:6,fontSize:11,fontFamily:"inherit",background:"white",color:"#1E293B",outline:"none"}}/>
+                                  </div>
+                                </div>
+                                {fixStart[k]&&fixEnd[k]&&(
+                                  <div style={{marginTop:5,fontSize:11,color:"#7C3AED",fontWeight:700,textAlign:"right"}}>
+                                    ⏱️ {Math.ceil((new Date(fixEnd[k])-new Date(fixStart[k]))/(1000*60*60*24))+1} วัน
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {lb&&<div onClick={()=>setLb(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.88)",zIndex:999,display:"flex",alignItems:"center",justifyContent:"center"}}>
+          <img src={lb} style={{maxWidth:"92vw",maxHeight:"92vh",borderRadius:8}}/>
+          <button onClick={()=>setLb(null)} style={{position:"fixed",top:16,right:16,background:"white",border:"none",borderRadius:20,width:36,height:36,fontSize:18,cursor:"pointer"}}>×</button>
+        </div>}
+      </div>
+    );
+  }
+
+  // ── REPORT ─────────────────────────────────────────────────────────────────
+  const fl=fails();
+  return(
+    <div style={{minHeight:"100vh",background:"#F0F4F8",fontFamily:"'Sarabun',sans-serif"}}>
+      <div style={{background:pc,color:"white",padding:"11px 18px",display:"flex",alignItems:"center",gap:12,boxShadow:"0 2px 12px rgba(0,0,0,0.3)"}}>
+        <button onClick={()=>setStep("inspect")} style={{background:"rgba(255,255,255,0.15)",border:"none",color:"white",padding:"6px 12px",borderRadius:6,cursor:"pointer",fontFamily:"inherit",fontSize:12}}>← กลับตรวจ</button>
+        <div style={{flex:1}}>
+          <div style={{fontSize:10,opacity:.7}}>รายงานผลการตรวจ</div>
+          <div style={{fontSize:14,fontWeight:700}}>{proj} · แปลง {plot}</div>
+        </div>
+        <button onClick={handlePrint} style={{background:"white",color:pc,border:"none",padding:"8px 18px",borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontWeight:700,fontSize:13,display:"flex",alignItems:"center",gap:7}}>
+          🖨️ Export PDF (พร้อมรูป)
+        </button>
+        <button onClick={()=>setStep("setup")} style={{background:"rgba(255,255,255,0.15)",border:"none",color:"white",padding:"8px 12px",borderRadius:8,cursor:"pointer",fontFamily:"inherit",fontSize:12}}>
+          + บ้านใหม่
+        </button>
+      </div>
+
+      <div style={{maxWidth:840,margin:"18px auto",padding:"0 14px"}}>
+        {/* Stats */}
+        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:11,marginBottom:16}}>
+          {[["รายการทั้งหมด",ST.t,"#4338CA","#EEF2FF"],["✅ ผ่าน",ST.p,"#166534","#DCFCE7"],["❌ ไม่ผ่าน",ST.f,"#991B1B","#FEE2E2"],["⬜ ไม่มีในแบบ",ST.n,"#0369A1","#E0F2FE"]].map(([l,n,c,bg])=>(
+            <div key={l} style={{background:"white",borderRadius:10,padding:"13px 16px",boxShadow:"0 1px 3px rgba(0,0,0,0.08)",borderTop:`3px solid ${c}`}}>
+              <div style={{fontSize:24,fontWeight:800,color:c}}>{n}</div>
+              <div style={{fontSize:11,color:"#64748B",marginTop:2}}>{l}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Info */}
+        <div style={{background:"white",borderRadius:10,padding:"16px 20px",marginBottom:14,boxShadow:"0 1px 3px rgba(0,0,0,0.08)",borderLeft:`4px solid ${pc}`}}>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"6px 18px"}}>
+            {[["โครงการ",proj],["แปลง",plot],["ประเภทบ้าน",htype],["วันที่ตรวจ",new Date(date).toLocaleDateString("th-TH",{year:"numeric",month:"long",day:"numeric"})],["ผู้ตรวจ",insp||"—"],["ผู้ตรวจรับ-ส่งมอบ",recv||"—"],["ผู้ควบคุมงาน",supv||"—"]].map(([l,v])=>(
+              <div key={l} style={{display:"flex",gap:7,alignItems:"baseline"}}>
+                <span style={{fontSize:11,color:"#94A3B8",minWidth:105,fontWeight:600}}>{l}</span>
+                <span style={{fontSize:13,fontWeight:600,color:"#1E293B"}}>{v}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {fl.length===0
+          ?<div style={{background:"#F0FDF4",border:"2px solid #86EFAC",borderRadius:12,padding:"30px",textAlign:"center"}}>
+            <div style={{fontSize:42,marginBottom:8}}>✅</div>
+            <div style={{fontSize:16,fontWeight:700,color:"#166534"}}>บ้านผ่านการตรวจสอบทุกรายการ</div>
+          </div>
+          :<div style={{background:"white",borderRadius:10,overflow:"hidden",boxShadow:"0 1px 3px rgba(0,0,0,0.08)"}}>
+            <div style={{background:"#FEE2E2",padding:"11px 16px"}}>
+              <span style={{fontSize:14,fontWeight:700,color:"#991B1B"}}>❌ รายการที่ไม่ผ่าน ({fl.length} รายการ)</span>
+            </div>
+            {fl.map((f,i)=>{
+              const dayCount = f.fixStart&&f.fixEnd ? Math.ceil((new Date(f.fixEnd)-new Date(f.fixStart))/(1000*60*60*24))+1 : null;
+              const fmtD = d => d ? new Date(d).toLocaleDateString("th-TH",{day:"numeric",month:"short",year:"2-digit"}) : null;
+              return(
+              <div key={i} style={{padding:"11px 16px",borderBottom:"1px solid #FEF2F2",background:i%2===0?"white":"#FFF5F5"}}>
+                <div style={{display:"flex",gap:10,alignItems:"flex-start"}}>
+                  <span style={{minWidth:26,height:26,background:"#FEE2E2",color:"#991B1B",borderRadius:13,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,flexShrink:0}}>{i+1}</span>
+                  <div style={{flex:1}}>
+                    <div style={{fontSize:11,color:"#94A3B8",marginBottom:2}}>{f.c} › {f.s}</div>
+                    <div style={{fontSize:13,fontWeight:600,color:"#1E293B",marginBottom:f.note||f.imgs.length?5:0}}>{f.item}</div>
+                    {f.note&&<div style={{fontSize:12,color:"#B45309",fontStyle:"italic",background:"#FFFBEB",padding:"3px 9px",borderRadius:6,borderLeft:"3px solid #FCD34D",marginBottom:f.imgs.length?6:0}}>📝 {f.note}</div>}
+                    {/* Fix dates */}
+                    <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:5,marginBottom:f.imgs.length?6:0}}>
+                      <div style={{display:"flex",alignItems:"center",gap:5,padding:"3px 10px",background:f.fixStart?"#EDE9FE":"#F1F5F9",borderRadius:20,border:`1px solid ${f.fixStart?"#DDD6FE":"#E2E8F0"}`}}>
+                        <span style={{fontSize:10,color:"#7C3AED",fontWeight:600}}>📅 เริ่ม:</span>
+                        <span style={{fontSize:11,color:"#1E293B",fontWeight:600}}>{fmtD(f.fixStart)||"ยังไม่กำหนด"}</span>
+                      </div>
+                      <div style={{display:"flex",alignItems:"center",gap:5,padding:"3px 10px",background:f.fixEnd?"#EDE9FE":"#F1F5F9",borderRadius:20,border:`1px solid ${f.fixEnd?"#DDD6FE":"#E2E8F0"}`}}>
+                        <span style={{fontSize:10,color:"#7C3AED",fontWeight:600}}>🏁 แล้วเสร็จ:</span>
+                        <span style={{fontSize:11,color:"#1E293B",fontWeight:600}}>{fmtD(f.fixEnd)||"ยังไม่กำหนด"}</span>
+                      </div>
+                      {dayCount&&<div style={{display:"flex",alignItems:"center",gap:4,padding:"3px 10px",background:"#F5F3FF",borderRadius:20,border:"1px solid #DDD6FE"}}>
+                        <span style={{fontSize:11,color:"#7C3AED",fontWeight:700}}>⏱️ {dayCount} วัน</span>
+                      </div>}
+                      {(!f.fixStart||!f.fixEnd)&&<div style={{fontSize:10,color:"#EF4444",fontStyle:"italic",alignSelf:"center"}}>⚠️ ยังไม่ได้กำหนดแผน</div>}
+                    </div>
+                    {/* Photo thumbnails */}
+                    {f.imgs.length>0&&(
+                      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                        {f.imgs.map((img,pi)=>(
+                          <div key={pi} style={{position:"relative",cursor:"pointer"}} onClick={()=>setLb(img.url)}>
+                            <img src={img.url} style={{width:76,height:57,objectFit:"cover",borderRadius:6,border:"2px solid #FCA5A5"}}/>
+                            <div style={{position:"absolute",bottom:0,left:0,right:0,background:"rgba(0,0,0,0.45)",color:"white",fontSize:8,textAlign:"center",borderRadius:"0 0 4px 4px"}}>รูป {pi+1}</div>
+                          </div>
+                        ))}
+                        <div style={{fontSize:11,color:"#16A34A",fontWeight:600,alignSelf:"center"}}>📷 {f.imgs.length} รูป</div>
+                      </div>
+                    )}
+                    {f.imgs.length===0&&<div style={{fontSize:11,color:"#EF4444",fontStyle:"italic"}}>⚠️ ยังไม่มีรูปภาพ</div>}
+                  </div>
+                </div>
+              </div>
+              );
+            })}
+          </div>
+        }
+
+        {/* Signatures */}
+        <div style={{background:"white",borderRadius:10,padding:"18px 20px",marginTop:14,boxShadow:"0 1px 3px rgba(0,0,0,0.08)"}}>
+          <div style={{fontSize:13,fontWeight:700,color:"#1E293B",marginBottom:14}}>ลายมือชื่อผู้เกี่ยวข้อง</div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:16}}>
+            {[["ผู้ตรวจบ้าน",insp],["ผู้ตรวจรับ-ส่งมอบ",recv],["ผู้ควบคุมงาน (PM)",supv]].map(([role,name])=>(
+              <div key={role} style={{borderTop:`2px solid ${pc}`,paddingTop:9,textAlign:"center"}}>
+                <div style={{fontSize:11,color:"#94A3B8",marginBottom:24}}>{role}</div>
+                <div style={{fontSize:13,fontWeight:600,borderBottom:"1px dotted #CBD5E1",paddingBottom:4,marginBottom:4,color:"#1E293B",minHeight:22}}>{name||""}</div>
+                <div style={{fontSize:11,color:"#94A3B8"}}>วันที่ ...................</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {lb&&<div onClick={()=>setLb(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.88)",zIndex:999,display:"flex",alignItems:"center",justifyContent:"center"}}>
+        <img src={lb} style={{maxWidth:"92vw",maxHeight:"92vh",borderRadius:8}}/>
+        <button onClick={()=>setLb(null)} style={{position:"fixed",top:16,right:16,background:"white",border:"none",borderRadius:20,width:36,height:36,fontSize:18,cursor:"pointer"}}>×</button>
+      </div>}
+    </div>
+  );
+}
+
+const L={fontSize:11,fontWeight:700,color:"#64748B",letterSpacing:0.5,display:"block",marginBottom:5};
+const S={width:"100%",padding:"9px 11px",border:"1px solid #E2E8F0",borderRadius:8,fontSize:13,fontFamily:"'Sarabun',sans-serif",color:"#1E293B",background:"white",outline:"none",cursor:"pointer"};
+const I={width:"100%",padding:"9px 11px",border:"1px solid #E2E8F0",borderRadius:8,fontSize:13,fontFamily:"'Sarabun',sans-serif",color:"#1E293B",outline:"none"};
+
+    // Mount the app
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(React.createElement(App));
+  </script>
+</body>
+</html>
